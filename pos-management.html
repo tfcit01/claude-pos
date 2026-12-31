@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>POS設備管理系統 v3.4.7 — Taipei 101</title>
+<title>POS設備管理系統 v3.4.8 — Taipei 101</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -527,7 +527,7 @@ textarea.pos-control { resize: vertical; font-family: var(--font); }
       <div class="dot" id="fb-dot"></div>
       <span id="fb-status-txt">Firebase 未連線</span>
     </div>
-    <div style="margin-top:6px;font-size:10px;color:#666;">v3.4.7 · 模擬系統</div>
+    <div style="margin-top:6px;font-size:10px;color:#666;">v3.4.8 · 模擬系統</div>
   </div>
 </nav>
 
@@ -716,10 +716,10 @@ textarea.pos-control { resize: vertical; font-family: var(--font); }
     <!-- ─ PERIPHERAL ─ -->
     <div class="page" id="page-peripheral">
       <div class="filter-bar">
-        <input class="form-control" id="peri-search" placeholder="搜尋資產編號、品牌、型號…" oninput="renderPeri()">
+        <input class="form-control" id="peri-search" placeholder="搜尋資產編號、品牌、型號、S/N…" oninput="renderPeri()">
         <select class="form-control" id="peri-type-filter" onchange="renderPeri()">
           <option value="">全部類型</option>
-          <option>POS主機</option><option>發票機</option><option>UPS</option>
+          <option>POS主機</option><option>mPOS</option><option>發票機</option><option>UPS</option>
           <option>感應讀卡機</option><option>掃描器</option><option>悠遊卡機</option><option>WiFi AP</option>
         </select>
         <select class="form-control" id="peri-status-filter" onchange="renderPeri()">
@@ -742,12 +742,12 @@ textarea.pos-control { resize: vertical; font-family: var(--font); }
           <table>
             <thead>
               <tr>
-                <th>資產編號</th><th>設備類型</th><th>型號</th><th>品牌</th>
+                <th>資產編號</th><th>設備類型</th><th>型號</th><th>S/N</th><th>品牌</th>
                 <th>位置</th><th>設備狀態</th><th>入庫日期</th><th>備註</th><th>操作</th>
               </tr>
             </thead>
             <tbody id="peri-tbody">
-              <tr><td colspan="9"><div class="empty-state"><div class="empty-icon">⏳</div><p>載入中…</p></div></td></tr>
+              <tr><td colspan="10"><div class="empty-state"><div class="empty-icon">⏳</div><p>載入中…</p></div></td></tr>
             </tbody>
           </table>
         </div>
@@ -1216,7 +1216,7 @@ textarea.pos-control { resize: vertical; font-family: var(--font); }
           <label class="pos-label required">設備類型</label>
           <select class="pos-control" id="peri-dev_type" onchange="onPeriDevTypeChange()">
             <option value="">請選擇</option>
-            <option>POS主機</option><option>發票機</option><option>UPS</option>
+            <option>POS主機</option><option>mPOS</option><option>發票機</option><option>UPS</option>
             <option>感應讀卡機</option><option>掃描器</option><option>悠遊卡機</option><option>WiFi AP</option>
           </select>
         </div>
@@ -1234,6 +1234,11 @@ textarea.pos-control { resize: vertical; font-family: var(--font); }
             list="peri-model-list"
             placeholder="請先選擇設備類型">
           <datalist id="peri-model-list"></datalist>
+        </div>
+
+        <div class="form-group">
+          <label class="pos-label">S/N</label>
+          <input class="pos-control" id="peri-serial_no" placeholder="原廠序號" autocomplete="off">
         </div>
 
         <div class="form-group">
@@ -1929,6 +1934,7 @@ const MID_LABEL = {
 
 const PERI_MODEL_MAP = {
   'POS主機': ['9635', '大黑'],
+  'mPOS': ['X990'],
   '發票機': ['EPSON-T70', 'EPSON-T82II', 'EPSON-T82III'],
   'UPS': ['飛碟FT-TS10H'],
   '感應讀卡機': ['NFC-ACR1252U'],
@@ -1945,7 +1951,7 @@ window.onPeriDevTypeChange = function() {
   if (!datalist) return;
 
   // 先清空原本選定的型號值
-  if (modelInput) modelInput.value = '';
+  if (modelInput) modelInput.value = devType === 'mPOS' ? 'X990' : '';
 
   const models = PERI_MODEL_MAP[devType] || [];
   datalist.innerHTML = models.map(m => `<option value="${m}"></option>`).join('');
@@ -2419,19 +2425,22 @@ async function refreshDashboard() {
   const groups = [];
 
   // 1. POS主機：先加父層標題，再依機型展開子項
-  const posMainItems = formalPeri.filter(p => (p.dev_type || '其他') === 'POS主機');
+  const POS_TYPES = ['POS主機', 'mPOS'];
+  const posMainItems = formalPeri.filter(p => POS_TYPES.includes(p.dev_type));
   if (posMainItems.length > 0) {
     groups.push({ label: 'POS', header: true, ...statRow(posMainItems) });
-    const models = [...new Set(posMainItems.map(p => p.model_no || '未知'))].sort();
-    models.forEach(m => {
-      const sub = posMainItems.filter(p => (p.model_no || '未知') === m);
-      groups.push({ label: `POS主機 · ${m}`, indent: true, ...statRow(sub) });
+    POS_TYPES.forEach(t => {
+      const items = posMainItems.filter(p => p.dev_type === t);
+      [...new Set(items.map(p => p.model_no || '未知'))].sort().forEach(m => {
+        const sub = items.filter(p => (p.model_no || '未知') === m);
+        groups.push({ label: `${t} · ${m}`, indent: true, ...statRow(sub) });
+      });
     });
   }
 
   // 2. 其他硬體設備類型（排除POS主機）
   const otherPeriTypes = [...new Set(
-    formalPeri.filter(p => (p.dev_type || '其他') !== 'POS主機').map(p => p.dev_type || '其他')
+    formalPeri.filter(p => !POS_TYPES.includes(p.dev_type)).map(p => p.dev_type || '其他')
   )].sort();
   otherPeriTypes.forEach(t => {
     const items = formalPeri.filter(p => (p.dev_type || '其他') === t);
@@ -2836,7 +2845,7 @@ window.showTopoDetail = function(node, label, jsonStr) {
   const panel = document.getElementById('topo-detail');
   document.getElementById('topo-detail-title').textContent = label;
   const fieldMap = {
-    machine_no:'機號', asset_no:'資產編號', model:'機型', model_no:'型號',
+    machine_no:'機號', asset_no:'資產編號', model:'機型', model_no:'型號', serial_no:'S/N',
     floor:'樓層', booth_name:'櫃名', ip_addr:'IP', status:'狀態',
     mid:'MID', tid:'TID', acquirer_bank:'收單行',
     inbound_date:'入庫日', location:'位置', remark:'備註'
@@ -3008,7 +3017,7 @@ window.renderPeri = async function() {
   const status = document.getElementById('peri-status-filter').value;
 
   let filtered = list.filter(r => {
-    const s = [r.asset_no, r.brand, r.model_no, r.dev_type].join(' ').toLowerCase();
+    const s = [r.asset_no, r.brand, r.model_no, r.dev_type, r.serial_no].join(' ').toLowerCase();
     return (!search || s.includes(search)) &&
            (!type || r.dev_type === type) &&
            (!status || r.status === status);
@@ -3017,7 +3026,7 @@ window.renderPeri = async function() {
   document.getElementById('peri-count').textContent = `共 ${filtered.length} 筆`;
   const tbody = document.getElementById('peri-tbody');
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">🔌</div><p>無符合條件的硬體設備</p></div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state"><div class="empty-icon">🔌</div><p>無符合條件的硬體設備</p></div></td></tr>`;
     return;
   }
   tbody.innerHTML = filtered.map(r => `
@@ -3025,6 +3034,7 @@ window.renderPeri = async function() {
       <td><span class="num-chip">${r.asset_no||'—'}</span></td>
       <td>${r.dev_type||'—'}</td>
       <td>${r.model_no||'—'}</td>
+      <td>${r.serial_no||'—'}</td>
       <td>${r.brand||'—'}</td>
       <td>${r.location||'—'}</td>
       <td>${statusBadge(r.status)}</td>
@@ -3376,7 +3386,7 @@ async function refreshLogBadge() {
 const MODAL_FIELDS = {
   pos: ['machine_no','model','floor','booth_no','booth_name','ip_addr','status','is_special_counter','pos_type','is_central_collect','start_date','end_date','remark'],
   edc: ['pos_machine_no','special_purpose','tid','start_date','end_date','status','status_change_date'],
-  peri: ['asset_no','dev_type','brand','model_no','location','status','inbound_date','remark','loan_person','loan_purpose','loan_phone','loan_date','loan_return_date','repair_reason','repair_ship_date','repair_receive_date'],
+  peri: ['asset_no','dev_type','brand','model_no','serial_no','location','status','inbound_date','remark','loan_person','loan_purpose','loan_phone','loan_date','loan_return_date','repair_reason','repair_ship_date','repair_receive_date'],
   edchw: ['purpose','model','is_wireless','acquirer_bank','mid','tid','ip_addr','status','inbound_date','change_date','bonus_tid','installment_tid','unionpay_tid','ae_tid','remark','loan_date','loan_person','loan_phone','loan_purpose','loan_return_date','repair_reason','repair_report_date','repair_fix_date']
 };
 
